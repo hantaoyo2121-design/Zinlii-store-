@@ -1,0 +1,613 @@
+<!doctype html>
+<html lang="id" class="h-full">
+ <head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>GameStore Top Up</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdn.jsdelivr.net/npm/lucide@0.263.0/dist/umd/lucide.min.js"></script>
+  <script src="/_sdk/element_sdk.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&amp;display=swap" rel="stylesheet">
+  <script>
+tailwind.config = {
+  theme: {
+    extend: {
+      fontFamily: { outfit: ['Outfit', 'sans-serif'] },
+      colors: {
+        dark: { 900: '#0a0e1a', 800: '#111827', 700: '#1a2035', 600: '#232b3e' },
+        neon: { blue: '#00d4ff', purple: '#a855f7', pink: '#f472b6', green: '#22c55e' }
+      }
+    }
+  }
+}
+</script>
+  <style>
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body { font-family: 'Outfit', sans-serif; }
+.fade-in { animation: fadeIn 0.3s ease; }
+@keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes pulse-neon { 0%, 100% { box-shadow: 0 0 5px #00d4ff, 0 0 10px #00d4ff33; } 50% { box-shadow: 0 0 15px #00d4ff, 0 0 30px #00d4ff33; } }
+.neon-glow { animation: pulse-neon 2s infinite; }
+.card-hover { transition: transform 0.2s, box-shadow 0.2s; }
+.card-hover:active { transform: scale(0.97); }
+.toast { animation: slideUp 0.3s ease, fadeOut 0.3s ease 2.7s; }
+@keyframes slideUp { from { transform: translateY(100px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+@keyframes fadeOut { to { opacity: 0; } }
+.bottom-nav { padding-bottom: env(safe-area-inset-bottom, 8px); }
+::-webkit-scrollbar { width: 4px; }
+::-webkit-scrollbar-thumb { background: #374151; border-radius: 4px; }
+</style>
+  <style>body { box-sizing: border-box; }</style>
+  <script src="/_sdk/data_sdk.js" type="text/javascript"></script>
+ </head>
+ <body class="h-full bg-dark-900 text-white overflow-hidden">
+  <div id="app" class="h-full w-full flex flex-col overflow-hidden"></div>
+  <script>
+// State
+let state = {
+  currentPage: 'login',
+  user: null,
+  cart: [],
+  orders: [],
+  products: [
+    { id: 1, game: 'Mobile Legends', category: 'MOBA', icon: '⚔️', items: [
+      { id: 'ml1', name: '86 Diamonds', price: 19000 },
+      { id: 'ml2', name: '172 Diamonds', price: 38000 },
+      { id: 'ml3', name: '344 Diamonds', price: 75000 },
+      { id: 'ml4', name: '706 Diamonds', price: 150000 },
+      { id: 'ml5', name: '2010 Diamonds', price: 420000 }
+    ]},
+    { id: 2, game: 'Free Fire', category: 'Battle Royale', icon: '🔥', items: [
+      { id: 'ff1', name: '70 Diamonds', price: 15000 },
+      { id: 'ff2', name: '140 Diamonds', price: 29000 },
+      { id: 'ff3', name: '355 Diamonds', price: 70000 },
+      { id: 'ff4', name: '720 Diamonds', price: 140000 }
+    ]},
+    { id: 3, game: 'Valorant', category: 'FPS', icon: '🎯', items: [
+      { id: 'vp1', name: '125 Points', price: 15000 },
+      { id: 'vp2', name: '420 Points', price: 50000 },
+      { id: 'vp3', name: '700 Points', price: 80000 },
+      { id: 'vp4', name: '1375 Points', price: 150000 }
+    ]},
+    { id: 4, game: 'Roblox', category: 'Sandbox', icon: '🧱', items: [
+      { id: 'rb1', name: '80 Robux', price: 15000 },
+      { id: 'rb2', name: '400 Robux', price: 70000 },
+      { id: 'rb3', name: '800 Robux', price: 135000 },
+      { id: 'rb4', name: '1700 Robux', price: 270000 }
+    ]}
+  ],
+  selectedGame: null,
+  searchQuery: '',
+  filterCategory: 'all',
+  balance: 500000,
+  adminTab: 'orders'
+};
+
+// Load from localStorage
+function loadState() {
+  const saved = localStorage.getItem('gamestore_state');
+  if (saved) {
+    const s = JSON.parse(saved);
+    state.cart = s.cart || [];
+    state.orders = s.orders || [];
+    state.products = s.products || state.products;
+    state.balance = s.balance ?? 500000;
+  }
+}
+function saveState() {
+  localStorage.setItem('gamestore_state', JSON.stringify({
+    cart: state.cart, orders: state.orders, products: state.products, balance: state.balance
+  }));
+}
+loadState();
+
+function formatRp(n) { return 'Rp ' + n.toLocaleString('id-ID'); }
+
+function showToast(msg, type='success') {
+  const t = document.createElement('div');
+  t.className = `toast fixed bottom-20 left-1/2 -translate-x-1/2 px-5 py-3 rounded-xl text-sm font-medium z-50 ${type==='success'?'bg-neon-green/90 text-dark-900':'bg-red-500/90 text-white'}`;
+  t.textContent = msg;
+  document.body.appendChild(t);
+  setTimeout(() => t.remove(), 3000);
+}
+
+function render() {
+  const app = document.getElementById('app');
+  switch(state.currentPage) {
+    case 'login': app.innerHTML = renderLogin(); break;
+    case 'home': app.innerHTML = renderHome(); break;
+    case 'game': app.innerHTML = renderGameDetail(); break;
+    case 'cart': app.innerHTML = renderCart(); break;
+    case 'payment': app.innerHTML = renderPayment(); break;
+    case 'history': app.innerHTML = renderHistory(); break;
+    case 'profile': app.innerHTML = renderProfile(); break;
+    case 'admin': app.innerHTML = renderAdmin(); break;
+  }
+  lucide.createIcons();
+}
+
+// LOGIN
+function renderLogin() {
+  return `
+  <div class="h-full flex flex-col items-center justify-center p-6 fade-in overflow-y-auto">
+    <div class="w-full max-w-sm py-6">
+      <div class="text-center mb-8">
+        <div class="text-5xl mb-3">🎮</div>
+        <h1 class="text-2xl font-bold bg-gradient-to-r from-neon-blue to-neon-purple bg-clip-text text-transparent">GameStore</h1>
+        <p class="text-gray-400 text-sm mt-1">Top Up Game Terpercaya</p>
+      </div>
+
+      <!-- Customer Login -->
+      <div class="mb-6">
+        <h2 class="text-sm font-semibold text-gray-300 mb-3 flex items-center gap-2"><i data-lucide="user" class="w-4 h-4"></i> Masuk sebagai Pelanggan</h2>
+        <div class="bg-dark-700 rounded-2xl p-6 shadow-xl border border-dark-600">
+          <div class="mb-4">
+            <label class="text-xs text-gray-400 mb-1 block" for="cust-username">Username</label>
+            <input id="cust-username" type="text" class="w-full bg-dark-800 border border-dark-600 rounded-xl px-4 py-3 text-sm focus:outline-none focus:border-neon-blue transition" placeholder="Masukkan username apapun">
+          </div>
+          <button onclick="doCustomerLogin()" class="w-full bg-gradient-to-r from-neon-blue to-neon-purple py-3 rounded-xl font-semibold text-sm neon-glow">Masuk Sebagai Pelanggan</button>
+          <p id="cust-error" class="text-red-400 text-xs text-center mt-3 hidden">Username tidak boleh kosong</p>
+        </div>
+      </div>
+
+      <!-- Admin Login -->
+      <div>
+        <h2 class="text-sm font-semibold text-gray-300 mb-3 flex items-center gap-2"><i data-lucide="shield" class="w-4 h-4"></i> Masuk sebagai Admin</h2>
+        <div class="bg-dark-700 rounded-2xl p-6 shadow-xl border border-dark-600">
+          <div class="mb-4">
+            <label class="text-xs text-gray-400 mb-1 block" for="admin-username">Username</label>
+            <input id="admin-username" type="text" class="w-full bg-dark-800 border border-dark-600 rounded-xl px-4 py-3 text-sm focus:outline-none focus:border-neon-blue transition" placeholder="admin">
+          </div>
+          <div class="mb-6">
+            <label class="text-xs text-gray-400 mb-1 block" for="admin-password">Password</label>
+            <input id="admin-password" type="password" class="w-full bg-dark-800 border border-dark-600 rounded-xl px-4 py-3 text-sm focus:outline-none focus:border-neon-blue transition" placeholder="Masukkan password">
+          </div>
+          <button onclick="doAdminLogin()" class="w-full bg-gradient-to-r from-neon-purple to-neon-pink py-3 rounded-xl font-semibold text-sm neon-glow">Masuk Sebagai Admin</button>
+          <p id="admin-error" class="text-red-400 text-xs text-center mt-3 hidden">Username atau password salah</p>
+        </div>
+        <p class="text-gray-500 text-xs text-center mt-3">Demo: admin / admin123</p>
+      </div>
+    </div>
+  </div>`;
+}
+
+function doCustomerLogin() {
+  const u = document.getElementById('cust-username').value.trim();
+  const errEl = document.getElementById('cust-error');
+  if (!u) {
+    errEl.classList.remove('hidden');
+    return;
+  }
+  errEl.classList.add('hidden');
+  state.user = { name: u, role: 'customer' };
+  state.currentPage = 'home'; render();
+}
+
+function doAdminLogin() {
+  const u = document.getElementById('admin-username').value.trim();
+  const p = document.getElementById('admin-password').value;
+  const errEl = document.getElementById('admin-error');
+  if (u === 'admin' && p === 'admin123') {
+    errEl.classList.add('hidden');
+    state.user = { name: 'Admin', role: 'admin' };
+    state.currentPage = 'admin'; render();
+  } else {
+    errEl.classList.remove('hidden');
+  }
+}
+
+// HOME
+function renderHome() {
+  const filtered = state.products.filter(p => {
+    const matchSearch = p.game.toLowerCase().includes(state.searchQuery.toLowerCase());
+    const matchCat = state.filterCategory === 'all' || p.category === state.filterCategory;
+    return matchSearch && matchCat;
+  });
+  const categories = ['all', ...new Set(state.products.map(p => p.category))];
+  const recentOrders = state.orders.slice(-3).reverse();
+
+  return `
+  <div class="h-full flex flex-col overflow-hidden">
+    <div class="flex-1 overflow-y-auto pb-20">
+      <!-- Header -->
+      <div class="p-4 flex items-center justify-between">
+        <div>
+          <p class="text-xs text-gray-400">Selamat datang,</p>
+          <h2 class="font-bold text-lg">${state.user.name} 👋</h2>
+        </div>
+        <div class="bg-dark-700 rounded-xl px-3 py-2 border border-dark-600">
+          <p class="text-xs text-gray-400">Saldo</p>
+          <p class="text-sm font-bold text-neon-green">${formatRp(state.balance)}</p>
+        </div>
+      </div>
+
+      <!-- Promo Banner -->
+      <div class="px-4 mb-4">
+        <div class="bg-gradient-to-r from-neon-purple/30 to-neon-blue/30 border border-neon-purple/30 rounded-2xl p-4">
+          <p class="text-xs text-neon-purple font-medium">🎉 PROMO</p>
+          <p class="font-bold mt-1">${defaultConfig.promo_text}</p>
+          <p class="text-xs text-gray-400 mt-1">Berlaku sampai 31 Des 2026</p>
+        </div>
+      </div>
+
+      <!-- Search -->
+      <div class="px-4 mb-3">
+        <div class="relative">
+          <i data-lucide="search" class="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400"></i>
+          <input type="text" placeholder="Cari game..." class="w-full bg-dark-700 border border-dark-600 rounded-xl pl-10 pr-4 py-2.5 text-sm focus:outline-none focus:border-neon-blue" value="${state.searchQuery}" oninput="state.searchQuery=this.value;render()">
+        </div>
+      </div>
+
+      <!-- Categories -->
+      <div class="px-4 mb-4 flex gap-2 overflow-x-auto no-scrollbar">
+        ${categories.map(c => `<button onclick="state.filterCategory='${c}';render()" class="px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap ${state.filterCategory===c?'bg-neon-blue text-dark-900':'bg-dark-700 text-gray-300'}">${c==='all'?'Semua':c}</button>`).join('')}
+      </div>
+
+      <!-- Games Grid -->
+      <div class="px-4 grid grid-cols-2 gap-3 mb-4">
+        ${filtered.map(g => `
+        <div onclick="state.selectedGame=${g.id};state.currentPage='game';render()" class="bg-dark-700 rounded-2xl p-4 border border-dark-600 card-hover cursor-pointer">
+          <div class="text-3xl mb-2">${g.icon}</div>
+          <h3 class="font-semibold text-sm">${g.game}</h3>
+          <p class="text-xs text-gray-400">${g.category}</p>
+          <p class="text-xs text-neon-blue mt-1">Mulai ${formatRp(g.items[0].price)}</p>
+        </div>`).join('')}
+      </div>
+
+      <!-- Recent Orders -->
+      ${recentOrders.length ? `
+      <div class="px-4 mb-4">
+        <h3 class="font-semibold text-sm mb-2">Transaksi Terakhir</h3>
+        ${recentOrders.map(o => `
+        <div class="bg-dark-700 rounded-xl p-3 mb-2 border border-dark-600 flex items-center justify-between">
+          <div>
+            <p class="text-sm font-medium">${o.game} - ${o.item}</p>
+            <p class="text-xs text-gray-400">${o.date}</p>
+          </div>
+          <span class="text-xs px-2 py-1 rounded-lg ${o.status==='berhasil'?'bg-neon-green/20 text-neon-green':o.status==='pending'?'bg-yellow-500/20 text-yellow-400':'bg-red-500/20 text-red-400'}">${o.status}</span>
+        </div>`).join('')}
+      </div>` : ''}
+    </div>
+    ${renderBottomNav('home')}
+  </div>`;
+}
+
+// GAME DETAIL
+function renderGameDetail() {
+  const game = state.products.find(p => p.id === state.selectedGame);
+  if (!game) return '';
+  return `
+  <div class="h-full flex flex-col overflow-hidden fade-in">
+    <div class="p-4 flex items-center gap-3">
+      <button onclick="state.currentPage='home';render()" class="w-9 h-9 bg-dark-700 rounded-xl flex items-center justify-center"><i data-lucide="arrow-left" class="w-4 h-4"></i></button>
+      <h2 class="font-bold">${game.icon} ${game.game}</h2>
+    </div>
+    <div class="flex-1 overflow-y-auto pb-20 px-4">
+      <div class="bg-dark-700 rounded-2xl p-4 border border-dark-600 mb-4">
+        <label class="text-xs text-gray-400 block mb-1" for="game-id">Masukkan ID Game</label>
+        <input id="game-id" type="text" placeholder="Contoh: 123456789" class="w-full bg-dark-800 border border-dark-600 rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:border-neon-blue">
+      </div>
+      <h3 class="font-semibold text-sm mb-3">Pilih Nominal</h3>
+      <div class="grid grid-cols-2 gap-3">
+        ${game.items.map(item => `
+        <div onclick="addToCart('${game.game}','${item.name}',${item.price},'${item.id}')" class="bg-dark-700 rounded-xl p-4 border border-dark-600 card-hover cursor-pointer hover:border-neon-blue/50">
+          <p class="font-semibold text-sm">${item.name}</p>
+          <p class="text-neon-blue text-sm font-bold mt-1">${formatRp(item.price)}</p>
+          <p class="text-xs text-gray-400 mt-2 flex items-center gap-1"><i data-lucide="shopping-cart" class="w-3 h-3"></i> Beli</p>
+        </div>`).join('')}
+      </div>
+    </div>
+    ${renderBottomNav('home')}
+  </div>`;
+}
+
+function addToCart(game, item, price, itemId) {
+  const existing = state.cart.find(c => c.itemId === itemId);
+  if (existing) { existing.qty++; }
+  else { state.cart.push({ id: Date.now(), game, item, price, itemId, qty: 1 }); }
+  saveState();
+  showToast('Ditambahkan ke keranjang!');
+  render();
+}
+
+// CART
+function renderCart() {
+  const total = state.cart.reduce((s, c) => s + c.price * c.qty, 0);
+  return `
+  <div class="h-full flex flex-col overflow-hidden fade-in">
+    <div class="p-4"><h2 class="font-bold text-lg">🛒 Keranjang</h2></div>
+    <div class="flex-1 overflow-y-auto pb-20 px-4">
+      ${state.cart.length === 0 ? '<p class="text-center text-gray-400 mt-10">Keranjang kosong</p>' :
+      state.cart.map(c => `
+      <div class="bg-dark-700 rounded-xl p-4 border border-dark-600 mb-3 flex items-center justify-between">
+        <div>
+          <p class="font-medium text-sm">${c.game}</p>
+          <p class="text-xs text-gray-400">${c.item}</p>
+          <p class="text-neon-blue text-sm font-bold">${formatRp(c.price)}</p>
+        </div>
+        <div class="flex items-center gap-2">
+          <button onclick="changeQty(${c.id},-1)" class="w-7 h-7 bg-dark-800 rounded-lg flex items-center justify-center text-sm">-</button>
+          <span class="text-sm font-medium w-5 text-center">${c.qty}</span>
+          <button onclick="changeQty(${c.id},1)" class="w-7 h-7 bg-dark-800 rounded-lg flex items-center justify-center text-sm">+</button>
+          <button onclick="removeFromCart(${c.id})" class="w-7 h-7 bg-red-500/20 rounded-lg flex items-center justify-center ml-1"><i data-lucide="trash-2" class="w-3.5 h-3.5 text-red-400"></i></button>
+        </div>
+      </div>`).join('') + `
+      <div class="bg-dark-700 rounded-xl p-4 border border-dark-600 mt-4">
+        <div class="flex justify-between items-center mb-4">
+          <span class="text-gray-400 text-sm">Total</span>
+          <span class="font-bold text-lg text-neon-green">${formatRp(total)}</span>
+        </div>
+        <button onclick="state.currentPage='payment';render()" class="w-full bg-gradient-to-r from-neon-blue to-neon-purple py-3 rounded-xl font-semibold text-sm">Bayar Sekarang</button>
+      </div>`}
+    </div>
+    ${renderBottomNav('cart')}
+  </div>`;
+}
+
+function changeQty(id, d) {
+  const item = state.cart.find(c => c.id === id);
+  if (item) { item.qty = Math.max(1, item.qty + d); saveState(); render(); }
+}
+function removeFromCart(id) {
+  state.cart = state.cart.filter(c => c.id !== id); saveState(); render();
+}
+
+// PAYMENT
+function renderPayment() {
+  const total = state.cart.reduce((s, c) => s + c.price * c.qty, 0);
+  return `
+  <div class="h-full flex flex-col overflow-hidden fade-in">
+    <div class="p-4 flex items-center gap-3">
+      <button onclick="state.currentPage='cart';render()" class="w-9 h-9 bg-dark-700 rounded-xl flex items-center justify-center"><i data-lucide="arrow-left" class="w-4 h-4"></i></button>
+      <h2 class="font-bold">Pembayaran</h2>
+    </div>
+    <div class="flex-1 overflow-y-auto pb-20 px-4">
+      <div class="bg-dark-700 rounded-xl p-4 border border-dark-600 mb-4">
+        <p class="text-xs text-gray-400">Total Pembayaran</p>
+        <p class="text-xl font-bold text-neon-green">${formatRp(total)}</p>
+      </div>
+      <h3 class="font-semibold text-sm mb-3">Pilih Metode Pembayaran</h3>
+      <div class="space-y-3">
+        <button onclick="processPayment('QRIS')" class="w-full bg-dark-700 rounded-xl p-4 border border-dark-600 text-left card-hover flex items-center gap-3">
+          <div class="w-10 h-10 bg-purple-500/20 rounded-xl flex items-center justify-center">📱</div>
+          <div><p class="font-medium text-sm">QRIS</p><p class="text-xs text-gray-400">Scan QR untuk bayar</p></div>
+        </button>
+        <button onclick="processPayment('Transfer Bank')" class="w-full bg-dark-700 rounded-xl p-4 border border-dark-600 text-left card-hover flex items-center gap-3">
+          <div class="w-10 h-10 bg-blue-500/20 rounded-xl flex items-center justify-center">🏦</div>
+          <div><p class="font-medium text-sm">Transfer Bank</p><p class="text-xs text-gray-400">BCA: 1234567890 a/n GameStore</p></div>
+        </button>
+        <button onclick="processPayment('E-Wallet')" class="w-full bg-dark-700 rounded-xl p-4 border border-dark-600 text-left card-hover flex items-center gap-3">
+          <div class="w-10 h-10 bg-green-500/20 rounded-xl flex items-center justify-center">💳</div>
+          <div><p class="font-medium text-sm">E-Wallet</p><p class="text-xs text-gray-400">GoPay, OVO, Dana</p></div>
+        </button>
+        <button onclick="processPayment('COD')" class="w-full bg-dark-700 rounded-xl p-4 border border-dark-600 text-left card-hover flex items-center gap-3">
+          <div class="w-10 h-10 bg-yellow-500/20 rounded-xl flex items-center justify-center">🤝</div>
+          <div><p class="font-medium text-sm">COD</p><p class="text-xs text-gray-400">Bayar langsung, konfirmasi admin</p></div>
+        </button>
+      </div>
+
+      <!-- Upload Bukti -->
+      <div class="mt-4 bg-dark-700 rounded-xl p-4 border border-dark-600">
+        <p class="text-sm font-medium mb-2">Upload Bukti Pembayaran (opsional)</p>
+        <label class="w-full border-2 border-dashed border-dark-600 rounded-xl p-6 flex flex-col items-center cursor-pointer hover:border-neon-blue/50 transition" for="upload-bukti">
+          <i data-lucide="upload" class="w-6 h-6 text-gray-400 mb-2"></i>
+          <p class="text-xs text-gray-400">Tap untuk upload</p>
+        </label>
+        <input id="upload-bukti" type="file" accept="image/*" class="hidden" onchange="showToast('Bukti berhasil diupload!')">
+      </div>
+    </div>
+  </div>`;
+}
+
+function processPayment(method) {
+  const total = state.cart.reduce((s, c) => s + c.price * c.qty, 0);
+  const now = new Date();
+  state.cart.forEach(c => {
+    state.orders.push({
+      id: Date.now() + Math.random(),
+      game: c.game, item: c.item, price: c.price * c.qty, qty: c.qty,
+      method, status: method === 'COD' ? 'pending' : 'pending',
+      date: now.toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' }),
+      user: state.user.name
+    });
+  });
+  state.cart = [];
+  saveState();
+  showToast(`Pesanan berhasil! Metode: ${method}`);
+  state.currentPage = 'history'; render();
+}
+
+// HISTORY
+function renderHistory() {
+  const myOrders = state.orders.filter(o => o.user === state.user.name).reverse();
+  return `
+  <div class="h-full flex flex-col overflow-hidden fade-in">
+    <div class="p-4"><h2 class="font-bold text-lg">📋 Riwayat Transaksi</h2></div>
+    <div class="flex-1 overflow-y-auto pb-20 px-4">
+      ${myOrders.length === 0 ? '<p class="text-center text-gray-400 mt-10">Belum ada transaksi</p>' :
+      myOrders.map(o => `
+      <div class="bg-dark-700 rounded-xl p-4 border border-dark-600 mb-3">
+        <div class="flex justify-between items-start">
+          <div>
+            <p class="font-medium text-sm">${o.game}</p>
+            <p class="text-xs text-gray-400">${o.item} x${o.qty}</p>
+            <p class="text-xs text-gray-400 mt-1">${o.method} • ${o.date}</p>
+          </div>
+          <div class="text-right">
+            <p class="font-bold text-sm text-neon-blue">${formatRp(o.price)}</p>
+            <span class="text-xs px-2 py-0.5 rounded-lg mt-1 inline-block ${o.status==='berhasil'?'bg-neon-green/20 text-neon-green':o.status==='pending'?'bg-yellow-500/20 text-yellow-400':'bg-red-500/20 text-red-400'}">${o.status}</span>
+          </div>
+        </div>
+      </div>`).join('')}
+    </div>
+    ${renderBottomNav('history')}
+  </div>`;
+}
+
+// PROFILE
+function renderProfile() {
+  return `
+  <div class="h-full flex flex-col overflow-hidden fade-in">
+    <div class="p-4"><h2 class="font-bold text-lg">👤 Profil</h2></div>
+    <div class="flex-1 overflow-y-auto pb-20 px-4">
+      <div class="bg-dark-700 rounded-2xl p-6 border border-dark-600 text-center mb-4">
+        <div class="w-16 h-16 bg-gradient-to-r from-neon-blue to-neon-purple rounded-full mx-auto flex items-center justify-center text-2xl font-bold mb-3">${state.user.name[0]}</div>
+        <h3 class="font-bold text-lg">${state.user.name}</h3>
+        <p class="text-sm text-gray-400">Member sejak 2024</p>
+        <div class="mt-3 bg-dark-800 rounded-xl p-3"><p class="text-xs text-gray-400">Saldo</p><p class="font-bold text-neon-green">${formatRp(state.balance)}</p></div>
+      </div>
+      <div class="space-y-2">
+        <div class="bg-dark-700 rounded-xl p-4 border border-dark-600 flex items-center gap-3"><i data-lucide="credit-card" class="w-4 h-4 text-neon-blue"></i><span class="text-sm">Total Transaksi: ${state.orders.filter(o=>o.user===state.user.name).length}</span></div>
+        <div class="bg-dark-700 rounded-xl p-4 border border-dark-600 flex items-center gap-3"><i data-lucide="check-circle" class="w-4 h-4 text-neon-green"></i><span class="text-sm">Berhasil: ${state.orders.filter(o=>o.user===state.user.name&&o.status==='berhasil').length}</span></div>
+      </div>
+      <button onclick="state.user=null;state.currentPage='login';render()" class="w-full mt-6 bg-red-500/20 text-red-400 py-3 rounded-xl font-semibold text-sm border border-red-500/30">Keluar</button>
+    </div>
+    ${renderBottomNav('profile')}
+  </div>`;
+}
+
+// ADMIN
+function renderAdmin() {
+  return `
+  <div class="h-full flex flex-col overflow-hidden fade-in">
+    <div class="p-4 flex items-center justify-between">
+      <h2 class="font-bold text-lg">⚙️ Admin Panel</h2>
+      <button onclick="state.user=null;state.currentPage='login';render()" class="text-xs bg-red-500/20 text-red-400 px-3 py-1.5 rounded-lg">Logout</button>
+    </div>
+    <div class="px-4 flex gap-2 mb-4">
+      <button onclick="state.adminTab='orders';render()" class="px-4 py-2 rounded-lg text-xs font-medium ${state.adminTab==='orders'?'bg-neon-blue text-dark-900':'bg-dark-700'}">Pesanan</button>
+      <button onclick="state.adminTab='products';render()" class="px-4 py-2 rounded-lg text-xs font-medium ${state.adminTab==='products'?'bg-neon-blue text-dark-900':'bg-dark-700'}">Produk</button>
+    </div>
+    <div class="flex-1 overflow-y-auto px-4 pb-6">
+      ${state.adminTab==='orders' ? renderAdminOrders() : renderAdminProducts()}
+    </div>
+  </div>`;
+}
+
+function renderAdminOrders() {
+  const orders = [...state.orders].reverse();
+  if (!orders.length) return '<p class="text-gray-400 text-center mt-6">Belum ada pesanan</p>';
+  return orders.map(o => `
+  <div class="bg-dark-700 rounded-xl p-4 border border-dark-600 mb-3">
+    <div class="flex justify-between items-start mb-2">
+      <div>
+        <p class="font-medium text-sm">${o.game} - ${o.item}</p>
+        <p class="text-xs text-gray-400">${o.user} • ${o.method} • ${o.date}</p>
+      </div>
+      <p class="font-bold text-sm text-neon-blue">${formatRp(o.price)}</p>
+    </div>
+    <div class="flex gap-2">
+      <button onclick="updateOrderStatus(${o.id},'berhasil')" class="px-3 py-1 rounded-lg text-xs ${o.status==='berhasil'?'bg-neon-green/30 text-neon-green':'bg-dark-800 text-gray-400'}">✓ Berhasil</button>
+      <button onclick="updateOrderStatus(${o.id},'pending')" class="px-3 py-1 rounded-lg text-xs ${o.status==='pending'?'bg-yellow-500/30 text-yellow-400':'bg-dark-800 text-gray-400'}">⏳ Pending</button>
+      <button onclick="updateOrderStatus(${o.id},'dibatalkan')" class="px-3 py-1 rounded-lg text-xs ${o.status==='dibatalkan'?'bg-red-500/30 text-red-400':'bg-dark-800 text-gray-400'}">✗ Batal</button>
+    </div>
+  </div>`).join('');
+}
+
+function updateOrderStatus(id, status) {
+  const o = state.orders.find(x => x.id === id);
+  if (o) { o.status = status; saveState(); render(); showToast(`Status diubah ke ${status}`); }
+}
+
+function renderAdminProducts() {
+  return `
+  <div>
+    <button onclick="showAddProduct()" class="w-full bg-neon-blue/20 border border-neon-blue/30 rounded-xl p-3 text-sm text-neon-blue font-medium mb-4">+ Tambah Game Baru</button>
+    <div id="add-product-form" class="hidden bg-dark-700 rounded-xl p-4 border border-dark-600 mb-4">
+      <input id="new-game-name" placeholder="Nama Game" class="w-full bg-dark-800 border border-dark-600 rounded-lg px-3 py-2 text-sm mb-2 focus:outline-none focus:border-neon-blue">
+      <input id="new-game-cat" placeholder="Kategori" class="w-full bg-dark-800 border border-dark-600 rounded-lg px-3 py-2 text-sm mb-2 focus:outline-none focus:border-neon-blue">
+      <input id="new-game-icon" placeholder="Icon (emoji)" class="w-full bg-dark-800 border border-dark-600 rounded-lg px-3 py-2 text-sm mb-2 focus:outline-none focus:border-neon-blue">
+      <button onclick="addProduct()" class="w-full bg-neon-green py-2 rounded-lg text-sm font-semibold text-dark-900">Simpan</button>
+    </div>
+    ${state.products.map(g => `
+    <div class="bg-dark-700 rounded-xl p-4 border border-dark-600 mb-3">
+      <div class="flex justify-between items-center mb-2">
+        <div class="flex items-center gap-2"><span class="text-xl">${g.icon}</span><span class="font-medium text-sm">${g.game}</span><span class="text-xs text-gray-400">(${g.category})</span></div>
+        <button onclick="deleteProduct(${g.id})" class="text-red-400 text-xs">Hapus</button>
+      </div>
+      <div class="space-y-1">
+        ${g.items.map(i => `<div class="flex justify-between text-xs text-gray-300"><span>${i.name}</span><span class="text-neon-blue">${formatRp(i.price)}</span></div>`).join('')}
+      </div>
+    </div>`).join('')}
+  </div>`;
+}
+
+function showAddProduct() {
+  document.getElementById('add-product-form')?.classList.toggle('hidden');
+}
+function addProduct() {
+  const name = document.getElementById('new-game-name')?.value.trim();
+  const cat = document.getElementById('new-game-cat')?.value.trim();
+  const icon = document.getElementById('new-game-icon')?.value.trim() || '🎮';
+  if (!name || !cat) { showToast('Isi nama dan kategori!', 'error'); return; }
+  state.products.push({ id: Date.now(), game: name, category: cat, icon, items: [
+    { id: 'new'+Date.now(), name: '100 Currency', price: 15000 },
+    { id: 'new'+Date.now()+1, name: '500 Currency', price: 70000 }
+  ]});
+  saveState(); render(); showToast('Game berhasil ditambahkan!');
+}
+function deleteProduct(id) {
+  state.products = state.products.filter(p => p.id !== id); saveState(); render(); showToast('Game dihapus');
+}
+
+// BOTTOM NAV
+function renderBottomNav(active) {
+  const items = [
+    { id: 'home', icon: 'home', label: 'Home' },
+    { id: 'cart', icon: 'shopping-cart', label: 'Keranjang' },
+    { id: 'history', icon: 'clock', label: 'Riwayat' },
+    { id: 'profile', icon: 'user', label: 'Profil' }
+  ];
+  return `
+  <div class="bottom-nav fixed bottom-0 left-0 right-0 bg-dark-800/95 backdrop-blur border-t border-dark-600 flex justify-around py-2 px-4 z-40">
+    ${items.map(i => `
+    <button onclick="state.currentPage='${i.id}';render()" class="flex flex-col items-center gap-0.5 py-1 px-3 rounded-xl ${active===i.id?'text-neon-blue':'text-gray-400'}">
+      <i data-lucide="${i.icon}" class="w-5 h-5"></i>
+      <span class="text-[10px]">${i.label}</span>
+      ${i.id==='cart'&&state.cart.length?`<span class="absolute -top-0.5 right-0.5 w-4 h-4 bg-red-500 rounded-full text-[9px] flex items-center justify-center">${state.cart.length}</span>`:''}
+    </button>`).join('')}
+  </div>`;
+}
+
+// Element SDK
+const defaultConfig = {
+  store_name: 'GameStore',
+  promo_text: 'Diskon 20% untuk semua top up! Gunakan kode: GAME20',
+  background_color: '#0a0e1a',
+  surface_color: '#1a2035',
+  text_color: '#ffffff',
+  primary_color: '#00d4ff',
+  accent_color: '#a855f7',
+  font_family: 'Outfit'
+};
+
+window.elementSdk.init({
+  defaultConfig,
+  onConfigChange: async (config) => {
+    document.body.style.backgroundColor = config.background_color || defaultConfig.background_color;
+    document.body.style.fontFamily = `${config.font_family || defaultConfig.font_family}, sans-serif`;
+    render();
+  },
+  mapToCapabilities: (config) => ({
+    recolorables: [
+      { get: () => config.background_color || defaultConfig.background_color, set: (v) => { config.background_color = v; window.elementSdk.setConfig({ background_color: v }); } },
+      { get: () => config.surface_color || defaultConfig.surface_color, set: (v) => { config.surface_color = v; window.elementSdk.setConfig({ surface_color: v }); } },
+      { get: () => config.text_color || defaultConfig.text_color, set: (v) => { config.text_color = v; window.elementSdk.setConfig({ text_color: v }); } },
+      { get: () => config.primary_color || defaultConfig.primary_color, set: (v) => { config.primary_color = v; window.elementSdk.setConfig({ primary_color: v }); } },
+      { get: () => config.accent_color || defaultConfig.accent_color, set: (v) => { config.accent_color = v; window.elementSdk.setConfig({ accent_color: v }); } }
+    ],
+    borderables: [],
+    fontEditable: { get: () => config.font_family || defaultConfig.font_family, set: (v) => { config.font_family = v; window.elementSdk.setConfig({ font_family: v }); } },
+    fontSizeable: undefined
+  }),
+  mapToEditPanelValues: (config) => new Map([
+    ['store_name', config.store_name || defaultConfig.store_name],
+    ['promo_text', config.promo_text || defaultConfig.promo_text]
+  ])
+});
+
+render();
+</script>
+ <script>(function(){function c(){var b=a.contentDocument||a.contentWindow.document;if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a0036f934d239d24',t:'MTc3OTUzMjc1Nw=='};var a=document.createElement('script');a.src='/cdn-cgi/challenge-platform/scripts/jsd/main.js';document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
+</html>
